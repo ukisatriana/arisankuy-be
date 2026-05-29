@@ -1,0 +1,176 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────────── Enums ──────────────────────────────────
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  BANNED
+  PENDING
+}
+
+enum GroupType {
+  ARISAN_UANG
+  ARISAN_BARANG
+}
+
+enum GroupFrequency {
+  WEEKLY
+  MONTHLY
+}
+
+enum MemberStatus {
+  ACTIVE
+  PENDING
+  LEFT
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  OVERDUE
+}
+
+// ──────────────────────────────── Models ──────────────────────────────────
+
+model User {
+  id              String         @id @default(uuid())
+  name            String
+  phone           String         @unique
+  email           String         @unique
+  password        String
+  avatarUrl       String?        @map("avatar_url")
+  role            UserRole       @default(USER)
+  status          UserStatus     @default(ACTIVE)
+  reputationScore Int            @default(100) @map("reputation_score")
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
+
+  adminGroups   Group[]        @relation("GroupAdmin")
+  groupMembers  GroupMember[]
+  payments      Payment[]
+  lotteryWins   Lottery[]
+  notifications Notification[]
+  otpCodes      OtpCode[]
+  refreshTokens RefreshToken[]
+
+  @@map("users")
+}
+
+model Group {
+  id          String         @id @default(uuid())
+  name        String
+  description String?
+  type        GroupType      @default(ARISAN_UANG)
+  frequency   GroupFrequency @default(MONTHLY)
+  amount      Decimal        @db.Decimal(15, 2)
+  maxMembers  Int            @map("max_members")
+  imageUrl    String?        @map("image_url")
+  isActive    Boolean        @default(true) @map("is_active")
+  adminId     String         @map("admin_id")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  admin     User          @relation("GroupAdmin", fields: [adminId], references: [id])
+  members   GroupMember[]
+  payments  Payment[]
+  lotteries Lottery[]
+
+  @@map("groups")
+}
+
+model GroupMember {
+  id       String       @id @default(uuid())
+  groupId  String       @map("group_id")
+  userId   String       @map("user_id")
+  status   MemberStatus @default(PENDING)
+  joinedAt DateTime     @default(now()) @map("joined_at")
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@map("group_members")
+}
+
+model Payment {
+  id        String        @id @default(uuid())
+  groupId   String        @map("group_id")
+  userId    String        @map("user_id")
+  amount    Decimal       @db.Decimal(15, 2)
+  status    PaymentStatus @default(PENDING)
+  period    String
+  proofUrl  String?       @map("proof_url")
+  note      String?
+  paidAt    DateTime?     @map("paid_at")
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model Lottery {
+  id        String   @id @default(uuid())
+  groupId   String   @map("group_id")
+  winnerId  String   @map("winner_id")
+  period    String
+  drawDate  DateTime @default(now()) @map("draw_date")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  group  Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  winner User  @relation(fields: [winnerId], references: [id])
+
+  @@map("lotteries")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  title     String
+  message   String
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model OtpCode {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  code      String
+  expiresAt DateTime @map("expires_at")
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("otp_codes")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
